@@ -1,0 +1,132 @@
+erDiagram
+    AGENCE ||--o{ EMPLOYE : rattache
+    AGENCE ||--o{ CLIENT : cree
+    AGENCE ||--o{ STOCK_AGENCE : detient
+    AGENCE ||--o{ MOUVEMENT_STOCK : enregistre
+    AGENCE ||--o{ VENTE : realise
+    AGENCE ||--o{ APPROVISIONNEMENT : passe
+    AGENCE ||--o{ CONFLIT_SYNC : detecte
+    CATEGORIE ||--o{ PRODUIT : classe
+    FOURNISSEUR ||--o{ PRODUIT : fournit
+    FOURNISSEUR ||--o{ APPROVISIONNEMENT : recoit
+    PRODUIT ||--o{ STOCK_AGENCE : stocke
+    PRODUIT ||--o{ MOUVEMENT_STOCK : concerne
+    CLIENT o|--o{ VENTE : effectue
+    EMPLOYE ||--o{ VENTE : saisit
+    VENTE ||--|{ LIGNE_VENTE : contient
+    PRODUIT ||--o{ LIGNE_VENTE : vendu
+    VENTE ||--o{ PAIEMENT : reglee_par
+    APPROVISIONNEMENT ||--|{ LIGNE_APPROVISIONNEMENT : contient
+    PRODUIT ||--o{ LIGNE_APPROVISIONNEMENT : commande
+
+    AGENCE {
+        int agence_id PK
+        varchar nom UK
+        varchar ville
+        varchar type
+        varchar telephone
+    }
+    EMPLOYE {
+        int employe_id PK
+        int agence_id FK
+        varchar nom
+        varchar prenom
+        varchar role
+        varchar email UK
+        date date_embauche
+    }
+    CLIENT {
+        uuid client_id PK
+        int agence_creation_id FK
+        varchar nom
+        varchar telephone
+        varchar ville
+        timestamptz date_creation
+        timestamptz updated_at
+    }
+    FOURNISSEUR {
+        int fournisseur_id PK
+        varchar nom
+        varchar ville
+        varchar telephone
+    }
+    CATEGORIE {
+        int categorie_id PK
+        varchar libelle UK
+    }
+    PRODUIT {
+        int produit_id PK
+        int categorie_id FK
+        int fournisseur_id FK
+        varchar libelle
+        numeric prix_unitaire
+        boolean actif
+        timestamptz updated_at
+    }
+    STOCK_AGENCE {
+        int agence_id PK, FK
+        int produit_id PK, FK
+        int quantite
+        int seuil_alerte
+        timestamptz updated_at
+    }
+    MOUVEMENT_STOCK {
+        uuid mouvement_id PK
+        int agence_id FK
+        int produit_id FK
+        varchar type
+        int quantite
+        timestamptz date_mouvement
+        varchar reference_type
+        varchar reference_id
+    }
+    VENTE {
+        int agence_id PK, FK
+        uuid vente_id PK
+        uuid client_id FK
+        int employe_id FK
+        timestamptz date_vente
+        numeric montant_total
+        varchar statut
+        varchar origine
+    }
+    LIGNE_VENTE {
+        int agence_id PK, FK
+        uuid vente_id PK, FK
+        int numero_ligne PK
+        int produit_id FK
+        int quantite
+        numeric prix_unitaire
+    }
+    PAIEMENT {
+        uuid paiement_id PK
+        int agence_id FK
+        uuid vente_id FK
+        varchar mode
+        numeric montant
+        timestamptz date_paiement
+    }
+    APPROVISIONNEMENT {
+        int appro_id PK
+        int agence_id FK
+        int fournisseur_id FK
+        date date_commande
+        date date_reception
+        varchar statut
+    }
+    LIGNE_APPROVISIONNEMENT {
+        int appro_id PK, FK
+        int produit_id PK, FK
+        int quantite
+        numeric cout_unitaire
+    }
+    CONFLIT_SYNC {
+        int conflit_id PK
+        int agence_id FK
+        varchar table_concernee
+        varchar id_enregistrement
+        text valeur_agence
+        text valeur_siege
+        varchar resolution
+        timestamptz date_detection
+    }

@@ -28,6 +28,9 @@ Le choix de PostgreSQL est motivé par son support des contraintes relationnelle
 .
 ├── docker-compose.yml
 ├── README.md
+├── docs/
+│   ├── conception.md               # MLD, normalisation et dictionnaire
+│   └── mcd.mmd                     # Diagramme conceptuel Mermaid
 └── sql/
     ├── 01_tables.sql                 # Schéma, clés et contraintes
     ├── 01b_test_contraintes.sql      # Tests d’intégrité dans une transaction annulée
