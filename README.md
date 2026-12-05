@@ -1,0 +1,211 @@
+# Sodistri Littoral — Base de données distribuée et PCA/PRA
+
+Projet d’évaluation en groupe — **Base de données relationnelles, langage SQL et structure de données II**
+Organisation fictive : **Sodistri Littoral**, réseau de distribution multi-sites au Cameroun.
+
+> Toutes les données du projet sont fictives et générées par script. Aucune donnée personnelle réelle ne doit être utilisée.
+
+## 1. Contexte et problématique
+
+Sodistri Littoral exploite un siège à Douala et trois agences à Yaoundé, Bafoussam et Kribi. Les agences peuvent subir des coupures d’électricité et des interruptions de connexion. Le projet vise à assurer la disponibilité, la cohérence et la reprise des données de ventes, stocks, clients, employés et approvisionnements malgré ces incidents.
+
+La problématique retenue est :
+
+> Comment assurer la disponibilité et la cohérence des données d’un réseau d’agences face aux coupures de courant, aux pannes de connexion et aux défaillances matérielles, avec des moyens financiers limités ?
+
+## 2. Technologies
+
+- PostgreSQL 16
+- Docker et Docker Compose
+- SQL et outils PostgreSQL (`psql`, `pg_dump`, `pg_restore`, `EXPLAIN ANALYZE`)
+- Git et GitHub
+
+Le choix de PostgreSQL est motivé par son support des contraintes relationnelles, des transactions, du partitionnement, de la réplication, de l’archivage WAL et de la restauration à un instant donné.
+
+## 3. Structure du dépôt
+
+```text
+.
+├── docker-compose.yml
+├── README.md
+└── sql/
+    ├── 01_tables.sql                 # Schéma, clés et contraintes
+    ├── 01b_test_contraintes.sql      # Tests d’intégrité dans une transaction annulée
+    ├── 02_donnees.sql                # Jeu de données fictif reproductible
+    └── 02b_controles.sql             # Contrôles de cohérence et statistiques
+```
+
+Les scripts complémentaires seront ajoutés progressivement : requêtes métier, transactions, optimisation, sécurité, sauvegarde/restauration, réplication et PCA/PRA.
+
+## 4. Prérequis
+
+Installer :
+
+- Docker Desktop ou Docker Engine avec le plugin Compose ;
+- Git ;
+- environ 4 Go de mémoire disponible pour la génération du jeu de données volumineux ;
+- éventuellement DBeaver ou un autre client PostgreSQL pour les démonstrations.
+
+## 5. Démarrage de PostgreSQL
+
+Depuis la racine du dépôt :
+
+```bash
+docker compose up -d
+```
+
+Vérifier que le conteneur est prêt :
+
+```bash
+docker compose ps
+docker compose logs primary
+```
+
+Paramètres actuels de connexion :
+
+| Paramètre | Valeur |
+|---|---|
+| Hôte | `localhost` |
+| Port hôte | `5433` |
+| Base | `sodistri` |
+| Utilisateur | `admin` |
+| Mot de passe | `secret` |
+
+Connexion avec `psql` depuis le conteneur :
+
+```bash
+docker exec -it sodistri_primary psql -U admin -d sodistri
+```
+
+Connexion depuis un client installé sur la machine :
+
+```bash
+psql "postgresql://admin:secret@localhost:5433/sodistri"
+```
+
+## 6. Ordre d’exécution des scripts
+
+Les scripts doivent être exécutés dans l’ordre suivant.
+
+### Étape 1 — Créer le schéma
+
+```bash
+docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
+  < sql/01_tables.sql
+```
+
+### Étape 2 — Tester les contraintes
+
+Ce script affiche volontairement des erreurs pour les opérations invalides. Chaque test est protégé par un point de sauvegarde et la transaction finale est annulée : la base reste donc propre.
+
+```bash
+docker exec -i sodistri_primary psql -U admin -d sodistri \
+  < sql/01b_test_contraintes.sql
+```
+
+### Étape 3 — Générer et charger les données fictives
+
+```bash
+time docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
+  < sql/02_donnees.sql
+```
+
+La génération produit notamment 100 000 ventes et plusieurs centaines de milliers de lignes associées. Sa durée dépend des ressources de la machine.
+
+### Étape 4 — Exécuter les contrôles
+
+```bash
+docker exec -i sodistri_primary psql -U admin -d sodistri \
+  < sql/02b_controles.sql
+```
+
+Les contrôles d’anomalie `C2` à `C8` doivent renvoyer `0`. Les requêtes `C9` à `C12` servent à analyser la répartition des ventes, le chiffre d’affaires et la taille des tables.
+
+## 7. Réinitialiser la base
+
+Le script `02_donnees.sql` vide les tables avant de regénérer les données. Pour repartir d’un conteneur et d’un volume vierges :
+
+```bash
+docker compose down -v
+docker compose up -d
+```
+
+> La commande `down -v` supprime définitivement les données du volume Docker local. Elle ne doit être utilisée que pour un environnement de test.
+
+## 8. Modèle de données actuel
+
+Le schéma comprend notamment :
+
+- les agences et les employés ;
+- les clients, fournisseurs, catégories et produits ;
+- le stock par agence et le journal des mouvements ;
+- les ventes, lignes de vente et paiements ;
+- les approvisionnements et leurs lignes ;
+- les conflits de synchronisation entre une agence et le siège.
+
+Les identifiants UUID des clients, ventes et mouvements permettent de créer des enregistrements hors connexion avec un risque réduit de collision lors de la resynchronisation.
+
+## 9. Feuille de route du projet
+
+Les travaux prévus conformément au sujet d’évaluation sont :
+
+1. compléter le MCD, le MLD et le dictionnaire de données ;
+2. ajouter au moins 15 requêtes métier avancées documentées ;
+3. démontrer des transactions, des `COMMIT`/`ROLLBACK` et un scénario de concurrence ;
+4. ajouter des index et comparer les plans `EXPLAIN ANALYZE` avant/après optimisation ;
+5. expérimenter le partitionnement des ventes par agence ;
+6. mettre en place deux instances PostgreSQL avec réplication primaire/réplica ;
+7. définir et tester les sauvegardes complètes, incrémentales ou différentielles et l’archivage WAL ;
+8. simuler un arrêt brutal, une perte de disque et une suppression accidentelle ;
+9. tester une restauration classique et une restauration à un instant donné ;
+10. documenter la resynchronisation d’une agence déconnectée et la résolution des conflits ;
+11. créer des profils PostgreSQL avec des droits distincts ;
+12. rédiger le PCA/PRA, le rapport final et le support de soutenance.
+
+## 10. PCA/PRA : indicateurs à mesurer
+
+Les tests devront documenter au minimum :
+
+- **RPO** : quantité maximale de données acceptable à perdre ;
+- **RTO** : durée maximale acceptable avant reprise du service ;
+- durée de sauvegarde ;
+- taille de la sauvegarde ;
+- durée de restauration ;
+- dernier point de récupération disponible ;
+- nombre de transactions ou ventes récupérées après chaque incident.
+
+Les preuves de test seront conservées dans un dossier dédié avec les journaux, résultats SQL et captures nécessaires.
+
+## 11. Sécurité et données
+
+Les données de ce dépôt sont fictives. Les mots de passe présents dans `docker-compose.yml` sont réservés au développement local et ne doivent jamais être réutilisés en production.
+
+Les secrets de production, fichiers `.env`, sauvegardes et données personnelles réelles ne doivent pas être commités dans GitHub.
+
+## 12. Contribution et traçabilité
+
+Chaque membre doit travailler sur une branche ou des commits identifiables et décrire sa contribution. Avant toute fusion :
+
+```bash
+git status
+git log --oneline --decorate --all
+```
+
+Les modifications doivent être testées localement avant leur publication sur GitHub.
+
+## 13. Déclaration d’utilisation de l’IA
+
+L’utilisation éventuelle d’un outil d’intelligence artificielle doit être déclarée dans le rapport final, en précisant :
+
+- l’outil utilisé ;
+- les tâches pour lesquelles il a servi d’assistance ;
+- les vérifications réalisées par le groupe ;
+- la responsabilité du groupe sur chaque script et résultat.
+
+## 14. Arrêt de l’environnement
+
+```bash
+docker compose down
+```
+
+Cette commande arrête les conteneurs sans supprimer le volume de données. Pour supprimer également le volume de test, utiliser `docker compose down -v` avec précaution.
