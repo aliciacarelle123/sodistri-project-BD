@@ -115,7 +115,25 @@ time docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistr
 
 La génération produit notamment 100 000 ventes et plusieurs centaines de milliers de lignes associées. Sa durée dépend des ressources de la machine.
 
-### Étape 4 — Exécuter les contrôles
+### Étape 4 — Exécuter le catalogue de requêtes avancées
+
+```bash
+docker exec -i sodistri_primary psql -U admin -d sodistri \
+  < sql/03_requetes_metier.sql
+```
+
+Le catalogue contient 15 besoins métier documentés : chiffre d’affaires, produits, clients, stocks, vendeurs, paiements, fournisseurs, conflits et cohérence.
+
+### Étape 5 — Démontrer les transactions
+
+```bash
+docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
+  < sql/04_transactions.sql
+```
+
+Le script présente des scénarios avec `ROLLBACK`, `COMMIT`, `SAVEPOINT` et verrouillage `SELECT ... FOR UPDATE`. Le scénario à deux sessions est décrit à la fin du fichier.
+
+### Étape 6 — Exécuter les contrôles
 
 ```bash
 docker exec -i sodistri_primary psql -U admin -d sodistri \
@@ -153,8 +171,8 @@ Les identifiants UUID des clients, ventes et mouvements permettent de créer des
 Les travaux prévus conformément au sujet d’évaluation sont :
 
 1. compléter le MCD, le MLD et le dictionnaire de données ;
-2. ajouter au moins 15 requêtes métier avancées documentées ;
-3. démontrer des transactions, des `COMMIT`/`ROLLBACK` et un scénario de concurrence ;
+2. ajouter au moins 15 requêtes métier avancées documentées — réalisé dans `sql/03_requetes_metier.sql` ;
+3. démontrer des transactions, des `COMMIT`/`ROLLBACK` et un scénario de concurrence — réalisé dans `sql/04_transactions.sql` ;
 4. ajouter des index et comparer les plans `EXPLAIN ANALYZE` avant/après optimisation ;
 5. expérimenter le partitionnement des ventes par agence ;
 6. mettre en place deux instances PostgreSQL avec réplication primaire/réplica ;
