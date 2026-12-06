@@ -133,7 +133,16 @@ docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
 
 Le script présente des scénarios avec `ROLLBACK`, `COMMIT`, `SAVEPOINT` et verrouillage `SELECT ... FOR UPDATE`. Le scénario à deux sessions est décrit à la fin du fichier.
 
-### Étape 6 — Exécuter les contrôles
+### Étape 6 — Analyser et optimiser les requêtes
+
+```bash
+docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
+  < sql/05_optimisation.sql | tee optimisation.log
+```
+
+Le script analyse cinq requêtes avec `EXPLAIN (ANALYZE, BUFFERS)` avant et après la création de cinq index. Les temps réellement mesurés doivent être reportés dans le rapport d’optimisation.
+
+### Étape 7 — Exécuter les contrôles
 
 ```bash
 docker exec -i sodistri_primary psql -U admin -d sodistri \
@@ -173,7 +182,7 @@ Les travaux prévus conformément au sujet d’évaluation sont :
 1. compléter le MCD, le MLD et le dictionnaire de données ;
 2. ajouter au moins 15 requêtes métier avancées documentées — réalisé dans `sql/03_requetes_metier.sql` ;
 3. démontrer des transactions, des `COMMIT`/`ROLLBACK` et un scénario de concurrence — réalisé dans `sql/04_transactions.sql` ;
-4. ajouter des index et comparer les plans `EXPLAIN ANALYZE` avant/après optimisation ;
+4. ajouter des index et comparer les plans `EXPLAIN ANALYZE` avant/après optimisation — script initial dans `sql/05_optimisation.sql` ;
 5. expérimenter le partitionnement des ventes par agence ;
 6. mettre en place deux instances PostgreSQL avec réplication primaire/réplica ;
 7. définir et tester les sauvegardes complètes, incrémentales ou différentielles et l’archivage WAL ;
