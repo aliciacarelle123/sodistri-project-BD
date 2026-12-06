@@ -43,7 +43,7 @@ Le choix de PostgreSQL est motivé par son support des contraintes relationnelle
 │   ├── backup_physical.sh           # Sauvegarde pg_basebackup
 │   ├── check_replication.sh         # Contrôle primaire/réplica
 │   ├── check_wal_archive.sh         # Contrôle de l’archivage WAL
-│   └── prepare_pitr_restore.sh      # Prépare une restauration à une cible
+│   ├── prepare_pitr_restore.sh      # Prépare une restauration à une cible
 │   └── restore_logical.sh           # Restauration pg_restore contrôlée
 └── sql/
     ├── 01_tables.sql                 # Schéma, clés et contraintes
