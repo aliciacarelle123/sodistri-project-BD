@@ -27,13 +27,18 @@ Le choix de PostgreSQL est motivé par son support des contraintes relationnelle
 ```text
 .
 ├── docker-compose.yml
+├── docker-compose.replication.yml   # Primaire + réplica en streaming
+├── docker/
+│   └── replication/                 # pg_hba.conf et rôle de réplication
 ├── README.md
 ├── docs/
 │   ├── conception.md               # MLD, normalisation et dictionnaire
 │   ├── pca-pra-sauvegarde-restauration.md
+│   ├── pca-pra-replication.md
 │   └── mcd.mmd                     # Diagramme conceptuel Mermaid
 ├── scripts/
 │   ├── backup_logical.sh            # Sauvegarde pg_dump + checksum
+│   ├── check_replication.sh         # Contrôle primaire/réplica
 │   └── restore_logical.sh           # Restauration pg_restore contrôlée
 └── sql/
     ├── 01_tables.sql                 # Schéma, clés et contraintes
@@ -171,7 +176,17 @@ FORCE_RESTORE=1 ./scripts/restore_logical.sh ./backups/<horodatage>
 
 La procédure complète est décrite dans `docs/pca-pra-sauvegarde-restauration.md`. Les sauvegardes sont horodatées, vérifiées par SHA-256 et restaurées avec `pg_restore`. Elles ne doivent jamais être ajoutées à Git.
 
-### Étape 9 — Exécuter les contrôles
+### Étape 9 — Démarrer et contrôler la réplication
+
+```bash
+docker compose -f docker-compose.replication.yml up -d
+chmod +x scripts/check_replication.sh
+./scripts/check_replication.sh
+```
+
+La procédure est détaillée dans `docs/pca-pra-replication.md`. Le réplica est initialisé avec `pg_basebackup`, puis reçoit les WAL en streaming. Le script de contrôle vérifie `pg_stat_replication`, `pg_is_in_recovery()` et le retard de replay. Cette configuration est isolée du Compose de développement et doit être testée sur une machine disposant de Docker.
+
+### Étape 10 — Exécuter les contrôles
 
 ```bash
 docker exec -i sodistri_primary psql -U admin -d sodistri \
@@ -213,7 +228,7 @@ Les travaux prévus conformément au sujet d’évaluation sont :
 3. démontrer des transactions, des `COMMIT`/`ROLLBACK` et un scénario de concurrence — réalisé dans `sql/04_transactions.sql` ;
 4. ajouter des index et comparer les plans `EXPLAIN ANALYZE` avant/après optimisation — script initial dans `sql/05_optimisation.sql` ;
 5. expérimenter le partitionnement des ventes par agence — script livré dans `sql/06_partitionnement.sql` ;
-6. mettre en place deux instances PostgreSQL avec réplication primaire/réplica ;
+6. mettre en place deux instances PostgreSQL avec réplication primaire/réplica — configuration Docker et contrôle livrés ; test réel et bascule à valider ;
 7. définir et tester les sauvegardes complètes, incrémentales ou différentielles et l’archivage WAL — sauvegarde logique complète livrée ; réplication/WAL à compléter ;
 8. simuler un arrêt brutal, une perte de disque et une suppression accidentelle ;
 9. tester une restauration classique et une restauration à un instant donné — restauration logique et contrôles livrés ; PITR à compléter ;
