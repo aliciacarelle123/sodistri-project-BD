@@ -255,3 +255,33 @@ WHERE proname IN (
     'fn_verifier_paiements_vente',
     'enregistrer_mouvement_stock'
 );
+
+-- ============================================================================
+-- Complément B6 : Décrémentation automatique du stock et audit à chaque vente
+-- ============================================================================
+CREATE OR REPLACE FUNCTION fn_maj_stock_apres_vente()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_agence_id INT;
+BEGIN
+    SELECT agence_id INTO v_agence_id
+    FROM vente
+    WHERE vente_id = NEW.vente_id;
+
+    UPDATE stock_agence
+    SET quantite_dispo = quantite_dispo - NEW.quantite,
+        date_maj = NOW()
+    WHERE agence_id = v_agence_id AND produit_id = NEW.produit_id;
+
+    INSERT INTO mouvement_stock (agence_id, produit_id, type_mouvement, quantite, date_mouvement, reference_doc)
+    VALUES (v_agence_id, NEW.produit_id, 'VENTE', -NEW.quantite, NOW(), NEW.vente_id::TEXT);
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_ligne_vente_stock ON ligne_vente;
+CREATE TRIGGER trg_ligne_vente_stock
+AFTER INSERT ON ligne_vente
+FOR EACH ROW
+EXECUTE FUNCTION fn_maj_stock_apres_vente();

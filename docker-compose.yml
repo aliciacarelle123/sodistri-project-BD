@@ -1,15 +1,86 @@
+version: "3.9"
+
 services:
-  primary:
+  pg-primary:
     image: postgres:16
-    container_name: sodistri_primary
+    container_name: sodistri-primary
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: secret
-      POSTGRES_DB: sodistri
+      POSTGRES_DB: sodistri_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-Sodistri2026!}
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_primary_data:/var/lib/postgresql/data
+      - ./wal_archive:/var/lib/postgresql/wal_archive
+      - ./backups:/var/lib/postgresql/backups
+      - ./sql:/docker-entrypoint-initdb.d
+    command: >
+      postgres
+      -c wal_level=replica
+      -c archive_mode=on
+      -c archive_command='test ! -f /var/lib/postgresql/wal_archive/%f && cp %p /var/lib/postgresql/wal_archive/%f'
+      -c max_wal_senders=5
+      -c max_replication_slots=5
+      -c hot_standby=on
+      -c listen_addresses='*'
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sodistri_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sodistri_net
+
+  pg-replica:
+    image: postgres:16
+    container_name: sodistri-replica
+    user: postgres
+    restart: unless-stopped
+    depends_on:
+      pg-primary:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-Sodistri2026!}
     ports:
       - "5433:5432"
     volumes:
-      - pgdata_primary:/var/lib/postgresql/data
+      - pg_replica_data:/var/lib/postgresql/data
+      - ./wal_archive:/var/lib/postgresql/wal_archive
+    command: >
+      bash -ceu "
+      if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+        rm -rf /var/lib/postgresql/data/*
+        psql -h pg-primary -U postgres -d sodistri_db -c \"SELECT pg_create_physical_replication_slot('slot_replica_1', true);\" || true
+        pg_basebackup -h pg-primary -D /var/lib/postgresql/data -U postgres -v -P -R -X stream -S slot_replica_1
+      fi
+      exec postgres -c hot_standby=on -c listen_addresses='*'
+      "
+    networks:
+      - sodistri_net
+
+  pg-agence-kribi:
+    image: postgres:16
+    container_name: sodistri-agence-kribi
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sodistri_kribi_local
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-Sodistri2026!}
+    ports:
+      - "5434:5432"
+    volumes:
+      - pg_agence_data:/var/lib/postgresql/data
+    networks:
+      - sodistri_net
 
 volumes:
-  pgdata_primary:
+  pg_primary_data:
+  pg_replica_data:
+  pg_agence_data:
+
+networks:
+  sodistri_net:
+    driver: bridge
