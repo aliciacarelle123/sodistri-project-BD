@@ -35,7 +35,11 @@ Le choix de PostgreSQL est motivé par son support des contraintes relationnelle
     ├── 01_tables.sql                 # Schéma, clés et contraintes
     ├── 01b_test_contraintes.sql      # Tests d’intégrité dans une transaction annulée
     ├── 02_donnees.sql                # Jeu de données fictif reproductible
-    └── 02b_controles.sql             # Contrôles de cohérence et statistiques
+    ├── 02b_controles.sql             # Contrôles de cohérence et statistiques
+    ├── 03_requetes_metier.sql        # 15 requêtes avancées documentées
+    ├── 04_transactions.sql           # Scénarios COMMIT/ROLLBACK et concurrence
+    ├── 05_optimisation.sql           # EXPLAIN ANALYZE avant/après indexation
+    └── 06_partitionnement.sql        # Expérience de partitionnement par agence
 ```
 
 Les scripts complémentaires seront ajoutés progressivement : requêtes métier, transactions, optimisation, sécurité, sauvegarde/restauration, réplication et PCA/PRA.
@@ -142,7 +146,16 @@ docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
 
 Le script analyse cinq requêtes avec `EXPLAIN (ANALYZE, BUFFERS)` avant et après la création de cinq index. Les temps réellement mesurés doivent être reportés dans le rapport d’optimisation.
 
-### Étape 7 — Exécuter les contrôles
+### Étape 7 — Expérimenter le partitionnement par agence
+
+```bash
+docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
+  < sql/06_partitionnement.sql | tee partitionnement.log
+```
+
+Le script crée une table de démonstration `vente_partitionnee`, sans modifier la table métier `vente`. Elle est partitionnée par liste sur `agence_id`, avec une partition pour Douala, Yaoundé, Bafoussam et Kribi. Les plans `EXPLAIN ANALYZE` comparent une requête locale et une requête consolidée. Les volumes et le chiffre d’affaires de la table originale et de la table partitionnée sont également contrôlés.
+
+### Étape 8 — Exécuter les contrôles
 
 ```bash
 docker exec -i sodistri_primary psql -U admin -d sodistri \
