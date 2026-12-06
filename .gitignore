@@ -1,6 +1,8 @@
 # Sauvegardes PostgreSQL et preuves locales de restauration
 backups/
+pitr-restore/
 *.dump
+*.tar.gz
 *.sql.gz
 *-verification.log
 optimisation.log

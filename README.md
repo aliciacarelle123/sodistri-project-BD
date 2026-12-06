@@ -28,6 +28,7 @@ Le choix de PostgreSQL est motivé par son support des contraintes relationnelle
 .
 ├── docker-compose.yml
 ├── docker-compose.replication.yml   # Primaire + réplica en streaming
+├── docker-compose.pitr.yml          # Laboratoire archivage WAL/PITR
 ├── docker/
 │   └── replication/                 # pg_hba.conf et rôle de réplication
 ├── README.md
@@ -35,10 +36,14 @@ Le choix de PostgreSQL est motivé par son support des contraintes relationnelle
 │   ├── conception.md               # MLD, normalisation et dictionnaire
 │   ├── pca-pra-sauvegarde-restauration.md
 │   ├── pca-pra-replication.md
+│   ├── pca-pra-pitr.md
 │   └── mcd.mmd                     # Diagramme conceptuel Mermaid
 ├── scripts/
 │   ├── backup_logical.sh            # Sauvegarde pg_dump + checksum
+│   ├── backup_physical.sh           # Sauvegarde pg_basebackup
 │   ├── check_replication.sh         # Contrôle primaire/réplica
+│   ├── check_wal_archive.sh         # Contrôle de l’archivage WAL
+│   └── prepare_pitr_restore.sh      # Prépare une restauration à une cible
 │   └── restore_logical.sh           # Restauration pg_restore contrôlée
 └── sql/
     ├── 01_tables.sql                 # Schéma, clés et contraintes
@@ -186,7 +191,20 @@ chmod +x scripts/check_replication.sh
 
 La procédure est détaillée dans `docs/pca-pra-replication.md`. Le réplica est initialisé avec `pg_basebackup`, puis reçoit les WAL en streaming. Le script de contrôle vérifie `pg_stat_replication`, `pg_is_in_recovery()` et le retard de replay. Cette configuration est isolée du Compose de développement et doit être testée sur une machine disposant de Docker.
 
-### Étape 10 — Exécuter les contrôles
+### Étape 10 — Archiver les WAL et préparer un PITR
+
+```bash
+docker compose -f docker-compose.pitr.yml up -d
+chmod +x scripts/check_wal_archive.sh scripts/backup_physical.sh scripts/prepare_pitr_restore.sh
+./scripts/check_wal_archive.sh
+./scripts/backup_physical.sh ./backups/physical
+./scripts/prepare_pitr_restore.sh ./backups/physical/<horodatage> \
+  '2026-12-06 15:59:00+00' ./pitr-restore/data
+```
+
+La procédure est détaillée dans `docs/pca-pra-pitr.md`. Elle couvre l’archivage WAL, la sauvegarde physique avec `pg_basebackup` et la préparation d’une restauration à une heure cible. L’exécution réelle et les mesures RPO/RTO doivent être réalisées avec Docker.
+
+### Étape 11 — Exécuter les contrôles
 
 ```bash
 docker exec -i sodistri_primary psql -U admin -d sodistri \
@@ -229,9 +247,9 @@ Les travaux prévus conformément au sujet d’évaluation sont :
 4. ajouter des index et comparer les plans `EXPLAIN ANALYZE` avant/après optimisation — script initial dans `sql/05_optimisation.sql` ;
 5. expérimenter le partitionnement des ventes par agence — script livré dans `sql/06_partitionnement.sql` ;
 6. mettre en place deux instances PostgreSQL avec réplication primaire/réplica — configuration Docker et contrôle livrés ; test réel et bascule à valider ;
-7. définir et tester les sauvegardes complètes, incrémentales ou différentielles et l’archivage WAL — sauvegarde logique complète livrée ; réplication/WAL à compléter ;
+7. définir et tester les sauvegardes complètes, incrémentales ou différentielles et l’archivage WAL — sauvegardes logique/physique et configuration WAL livrées ; test réel à valider ;
 8. simuler un arrêt brutal, une perte de disque et une suppression accidentelle ;
-9. tester une restauration classique et une restauration à un instant donné — restauration logique et contrôles livrés ; PITR à compléter ;
+9. tester une restauration classique et une restauration à un instant donné — restauration logique livrée ; préparation PITR livrée ; test réel à valider ;
 10. documenter la resynchronisation d’une agence déconnectée et la résolution des conflits ;
 11. créer des profils PostgreSQL avec des droits distincts ;
 12. rédiger le PCA/PRA, le rapport final et le support de soutenance.
