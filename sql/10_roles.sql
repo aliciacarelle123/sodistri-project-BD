@@ -68,3 +68,35 @@ FROM pg_roles
 WHERE rolname IN ('sodistri_lecture', 'sodistri_agence',
                   'sodistri_direction', 'sodistri_admin')
 ORDER BY rolname;
+
+-- ============================================================================
+-- Complément B4 : Utilisateurs de connexion, REVOKE explicite et RLS par agence
+-- ============================================================================
+
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
+REVOKE DELETE, TRUNCATE ON vente, ligne_vente, paiement, mouvement_stock FROM sodistri_agence;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'user_direction') THEN
+        CREATE USER user_direction WITH PASSWORD 'DirSodistri2026!';
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'user_gerant_dla') THEN
+        CREATE USER user_gerant_dla WITH PASSWORD 'DlaSodistri2026!';
+    END IF;
+END $$;
+
+GRANT sodistri_direction TO user_direction;
+GRANT sodistri_agence TO user_gerant_dla;
+
+ALTER TABLE vente ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS pol_vente_direction ON vente;
+CREATE POLICY pol_vente_direction ON vente
+    FOR SELECT TO sodistri_direction USING (true);
+
+DROP POLICY IF EXISTS pol_vente_gerant_dla ON vente;
+CREATE POLICY pol_vente_gerant_dla ON vente
+    FOR ALL TO user_gerant_dla
+    USING (agence_id = 1)
+    WITH CHECK (agence_id = 1);

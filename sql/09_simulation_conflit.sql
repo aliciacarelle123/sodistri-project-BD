@@ -52,9 +52,9 @@ INSERT INTO conflit_sync (
 SELECT c.agence_creation_id,
        'client',
        c.client_id::text,
-       json_build_object('nom', a.nom, 'telephone', a.telephone,
+       json_build_object('nom', a.nom, 'telephone', a.telephone_initial,
                          'ville', a.ville_initiale)::text,
-       json_build_object('nom', s.nom, 'telephone', s.telephone,
+       json_build_object('nom', s.nom, 'telephone', s.telephone_initial,
                          'ville', s.ville_initiale)::text,
        'en_attente'
 FROM tmp_conflit_client c

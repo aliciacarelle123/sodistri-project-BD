@@ -84,7 +84,7 @@ SELECT tableoid::regclass AS partition,
        max(date_vente)::date AS derniere_vente
 FROM vente_partitionnee
 GROUP BY tableoid
-ORDER BY partition::text;
+ORDER BY 1;
 
 -- P4. Controle d'egalite entre la table originale et l'experience.
 SELECT
