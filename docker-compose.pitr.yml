@@ -1,0 +1,39 @@
+# Laboratoire PITR PostgreSQL 16.
+# Démarrage : docker compose -f docker-compose.pitr.yml up -d
+# Les volumes sont dédiés au laboratoire et peuvent être supprimés avec down -v.
+services:
+  pitr-primary:
+    image: postgres:16
+    container_name: sodistri_pitr_primary
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: sodistri
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=60s
+      - -c
+      - "archive_command=test ! -f /wal_archive/%f && cp %p /wal_archive/%f"
+      - -c
+      - max_wal_senders=3
+    ports:
+      - "5436:5432"
+    volumes:
+      - pgdata_pitr:/var/lib/postgresql/data
+      - pitr_wal_archive:/wal_archive
+      - ./sql/01_tables.sql:/docker-entrypoint-initdb.d/01_tables.sql:ro
+      - ./sql/02_donnees.sql:/docker-entrypoint-initdb.d/02_donnees.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d sodistri"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  pgdata_pitr:
+  pitr_wal_archive:
