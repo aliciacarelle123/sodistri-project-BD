@@ -30,7 +30,11 @@ Le choix de PostgreSQL est motivé par son support des contraintes relationnelle
 ├── README.md
 ├── docs/
 │   ├── conception.md               # MLD, normalisation et dictionnaire
+│   ├── pca-pra-sauvegarde-restauration.md
 │   └── mcd.mmd                     # Diagramme conceptuel Mermaid
+├── scripts/
+│   ├── backup_logical.sh            # Sauvegarde pg_dump + checksum
+│   └── restore_logical.sh           # Restauration pg_restore contrôlée
 └── sql/
     ├── 01_tables.sql                 # Schéma, clés et contraintes
     ├── 01b_test_contraintes.sql      # Tests d’intégrité dans une transaction annulée
@@ -39,7 +43,8 @@ Le choix de PostgreSQL est motivé par son support des contraintes relationnelle
     ├── 03_requetes_metier.sql        # 15 requêtes avancées documentées
     ├── 04_transactions.sql           # Scénarios COMMIT/ROLLBACK et concurrence
     ├── 05_optimisation.sql           # EXPLAIN ANALYZE avant/après indexation
-    └── 06_partitionnement.sql        # Expérience de partitionnement par agence
+    ├── 06_partitionnement.sql        # Expérience de partitionnement par agence
+    └── 07_verification_restauration.sql # Contrôles après restauration
 ```
 
 Les scripts complémentaires seront ajoutés progressivement : requêtes métier, transactions, optimisation, sécurité, sauvegarde/restauration, réplication et PCA/PRA.
@@ -155,7 +160,18 @@ docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
 
 Le script crée une table de démonstration `vente_partitionnee`, sans modifier la table métier `vente`. Elle est partitionnée par liste sur `agence_id`, avec une partition pour Douala, Yaoundé, Bafoussam et Kribi. Les plans `EXPLAIN ANALYZE` comparent une requête locale et une requête consolidée. Les volumes et le chiffre d’affaires de la table originale et de la table partitionnée sont également contrôlés.
 
-### Étape 8 — Exécuter les contrôles
+### Étape 8 — Sauvegarder et restaurer la base
+
+```bash
+chmod +x scripts/backup_logical.sh scripts/restore_logical.sh
+./scripts/backup_logical.sh ./backups
+sha256sum --check ./backups/<horodatage>/SHA256SUMS
+FORCE_RESTORE=1 ./scripts/restore_logical.sh ./backups/<horodatage>
+```
+
+La procédure complète est décrite dans `docs/pca-pra-sauvegarde-restauration.md`. Les sauvegardes sont horodatées, vérifiées par SHA-256 et restaurées avec `pg_restore`. Elles ne doivent jamais être ajoutées à Git.
+
+### Étape 9 — Exécuter les contrôles
 
 ```bash
 docker exec -i sodistri_primary psql -U admin -d sodistri \
@@ -196,11 +212,11 @@ Les travaux prévus conformément au sujet d’évaluation sont :
 2. ajouter au moins 15 requêtes métier avancées documentées — réalisé dans `sql/03_requetes_metier.sql` ;
 3. démontrer des transactions, des `COMMIT`/`ROLLBACK` et un scénario de concurrence — réalisé dans `sql/04_transactions.sql` ;
 4. ajouter des index et comparer les plans `EXPLAIN ANALYZE` avant/après optimisation — script initial dans `sql/05_optimisation.sql` ;
-5. expérimenter le partitionnement des ventes par agence ;
+5. expérimenter le partitionnement des ventes par agence — script livré dans `sql/06_partitionnement.sql` ;
 6. mettre en place deux instances PostgreSQL avec réplication primaire/réplica ;
-7. définir et tester les sauvegardes complètes, incrémentales ou différentielles et l’archivage WAL ;
+7. définir et tester les sauvegardes complètes, incrémentales ou différentielles et l’archivage WAL — sauvegarde logique complète livrée ; réplication/WAL à compléter ;
 8. simuler un arrêt brutal, une perte de disque et une suppression accidentelle ;
-9. tester une restauration classique et une restauration à un instant donné ;
+9. tester une restauration classique et une restauration à un instant donné — restauration logique et contrôles livrés ; PITR à compléter ;
 10. documenter la resynchronisation d’une agence déconnectée et la résolution des conflits ;
 11. créer des profils PostgreSQL avec des droits distincts ;
 12. rédiger le PCA/PRA, le rapport final et le support de soutenance.
