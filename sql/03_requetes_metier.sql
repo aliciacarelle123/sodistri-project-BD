@@ -183,16 +183,29 @@ ORDER BY a.nom, p.libelle;
 
 -- Q14. Ventes dont le montant depasse la moyenne de leur agence.
 -- Besoin : detecter les ventes atypiques pour controle ou fidelisation.
-SELECT v.agence_id, v.vente_id, v.date_vente, v.montant_total
-FROM vente v
-WHERE v.statut = 'payee'
-  AND v.montant_total > (
-      SELECT avg(v2.montant_total)
-      FROM vente v2
-      WHERE v2.agence_id = v.agence_id
-        AND v2.statut = 'payee'
-  )
-ORDER BY v.montant_total DESC;
+-- Q14 (Corrigée) : Ventes supérieures à la moyenne de leur agence respective
+WITH ventes_avec_moyenne AS (
+    SELECT 
+        v.agence_id,
+        a.nom AS agence,
+        v.vente_id,
+        v.date_vente,
+        v.montant_total,
+        ROUND(AVG(v.montant_total) OVER (PARTITION BY v.agence_id), 2) AS moyenne_agence
+    FROM vente v
+    JOIN agence a ON a.agence_id = v.agence_id
+)
+SELECT 
+    agence_id,
+    agence,
+    vente_id,
+    date_vente,
+    montant_total,
+    moyenne_agence,
+    ROUND(montant_total - moyenne_agence, 2) AS ecart_moyenne
+FROM ventes_avec_moyenne
+WHERE montant_total > moyenne_agence
+ORDER BY agence_id, ecart_moyenne DESC;
 
 -- Q15. Controle consolide du stock : ecart entre stock materialise et journal.
 -- Besoin : detecter les anomalies de coherence avant une synchronisation.
