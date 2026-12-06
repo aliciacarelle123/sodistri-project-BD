@@ -30,15 +30,32 @@ Le choix de PostgreSQL est motivé par son support des contraintes relationnelle
 ├── README.md
 ├── docs/
 │   ├── conception.md               # MLD, normalisation et dictionnaire
-│   └── mcd.mmd                     # Diagramme conceptuel Mermaid
+│   ├── pca-pra-sauvegarde-restauration.md
+│   ├── pca-pra-replication.md
+│   ├── mcd.mmd                     # Diagramme conceptuel Mermaid
+│   ├── ameliorations-v2.md         # Synthèse des améliorations
+│   └── guide-ameliorations.md      # Guide détaillé et commandes
+├── scripts/
+│   ├── backup_logical.sh            # Sauvegarde pg_dump + checksum
+│   ├── check_replication.sh         # Contrôle primaire/réplica
+│   └── restore_logical.sh           # Restauration pg_restore contrôlée
 └── sql/
     ├── 01_tables.sql                 # Schéma, clés et contraintes
     ├── 01b_test_contraintes.sql      # Tests d’intégrité dans une transaction annulée
     ├── 02_donnees.sql                # Jeu de données fictif reproductible
-    └── 02b_controles.sql             # Contrôles de cohérence et statistiques
+    ├── 02b_controles.sql             # Contrôles de cohérence et statistiques
+    ├── 03_requetes_metier.sql        # 15 requêtes avancées documentées
+    ├── 04_transactions.sql           # Scénarios COMMIT/ROLLBACK et concurrence
+    ├── 05_optimisation.sql           # EXPLAIN ANALYZE avant/après indexation
+    ├── 06_partitionnement.sql        # Expérience de partitionnement par agence
+    ├── 07_verification_restauration.sql # Contrôles après restauration
+    ├── 08_integrite_metier.sql      # Triggers et fonction de stock
+    ├── 08b_test_integrite_metier.sql # Tests négatifs des protections
+    ├── 09_simulation_conflit.sql    # Démonstration agence/siège
+    └── 10_roles.sql                  # Rôles et droits PostgreSQL
 ```
 
-Les scripts complémentaires seront ajoutés progressivement : requêtes métier, transactions, optimisation, sécurité, sauvegarde/restauration, réplication et PCA/PRA.
+Les scripts complémentaires sont décrits dans `docs/ameliorations-v2.md` et `docs/guide-ameliorations.md`. Le second document contient le détail des commandes, des exemples SQL et des résultats attendus.
 
 ## 4. Prérequis
 
@@ -141,6 +158,31 @@ docker exec -i sodistri_primary psql -U admin -d sodistri \
 ```
 
 Les contrôles d’anomalie `C2` à `C8` doivent renvoyer `0`. Les requêtes `C9` à `C12` servent à analyser la répartition des ventes, le chiffre d’affaires et la taille des tables.
+
+### Étape 11 — Installer les améliorations métier
+
+Après le chargement des données, installer les protections métier et les rôles :
+
+```bash
+docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
+  < sql/08_integrite_metier.sql
+docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
+  < sql/10_roles.sql
+```
+
+La simulation de conflit agence/siège est sans effet permanent :
+
+```bash
+docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
+  < sql/09_simulation_conflit.sql
+```
+
+Pour lancer les démonstrations et conserver les sorties :
+
+```bash
+chmod +x scripts/run_tests.sh
+./scripts/run_tests.sh ./results
+```
 
 ## 7. Réinitialiser la base
 
