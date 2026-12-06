@@ -1,0 +1,75 @@
+# Démonstration de réplication physique PostgreSQL 16 en streaming.
+# Utiliser avec : docker compose -f docker-compose.replication.yml up -d
+# Les volumes sont dédiés à cette démonstration et peuvent être supprimés avec down -v.
+services:
+  primary:
+    image: postgres:16
+    container_name: sodistri_primary_repl
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: sodistri
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=1
+      - -c
+      - wal_keep_size=256MB
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgdata_primary_repl:/var/lib/postgresql/data
+      - ./docker/replication/init:/docker-entrypoint-initdb.d:ro
+      - ./docker/replication/primary/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d sodistri"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  replica:
+    image: postgres:16
+    container_name: sodistri_replica
+    environment:
+      PGUSER: replicator
+      PGPASSWORD: replica_secret
+      PGDATABASE: postgres
+    depends_on:
+      primary:
+        condition: service_healthy
+    command:
+      - bash
+      - -ceu
+      - |
+        if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+          rm -rf /var/lib/postgresql/data/*
+          pg_basebackup \
+            --pgdata=/var/lib/postgresql/data \
+            --host=primary \
+            --port=5432 \
+            --username=replicator \
+            --no-password \
+            --wal-method=stream \
+            --write-recovery-conf \
+            --checkpoint=fast
+        fi
+        exec postgres -c hot_standby=on
+    ports:
+      - "5435:5432"
+    volumes:
+      - pgdata_replica:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d sodistri"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pgdata_primary_repl:
+  pgdata_replica:

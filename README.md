@@ -27,6 +27,9 @@ Le choix de PostgreSQL est motivé par son support des contraintes relationnelle
 ```text
 .
 ├── docker-compose.yml
+├── docker-compose.replication.yml   # Primaire + réplica en streaming
+├── docker/
+│   └── replication/                 # pg_hba.conf et rôle de réplication
 ├── README.md
 ├── docs/
 │   ├── conception.md               # MLD, normalisation et dictionnaire
@@ -150,7 +153,46 @@ docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
 
 Le script présente des scénarios avec `ROLLBACK`, `COMMIT`, `SAVEPOINT` et verrouillage `SELECT ... FOR UPDATE`. Le scénario à deux sessions est décrit à la fin du fichier.
 
-### Étape 6 — Exécuter les contrôles
+### Étape 6 — Analyser et optimiser les requêtes
+
+```bash
+docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
+  < sql/05_optimisation.sql | tee optimisation.log
+```
+
+Le script analyse cinq requêtes avec `EXPLAIN (ANALYZE, BUFFERS)` avant et après la création de cinq index. Les temps réellement mesurés doivent être reportés dans le rapport d’optimisation.
+
+### Étape 7 — Expérimenter le partitionnement par agence
+
+```bash
+docker exec -i sodistri_primary psql -v ON_ERROR_STOP=1 -U admin -d sodistri \
+  < sql/06_partitionnement.sql | tee partitionnement.log
+```
+
+Le script crée une table de démonstration `vente_partitionnee`, sans modifier la table métier `vente`. Elle est partitionnée par liste sur `agence_id`, avec une partition pour Douala, Yaoundé, Bafoussam et Kribi. Les plans `EXPLAIN ANALYZE` comparent une requête locale et une requête consolidée. Les volumes et le chiffre d’affaires de la table originale et de la table partitionnée sont également contrôlés.
+
+### Étape 8 — Sauvegarder et restaurer la base
+
+```bash
+chmod +x scripts/backup_logical.sh scripts/restore_logical.sh
+./scripts/backup_logical.sh ./backups
+sha256sum --check ./backups/<horodatage>/SHA256SUMS
+FORCE_RESTORE=1 ./scripts/restore_logical.sh ./backups/<horodatage>
+```
+
+La procédure complète est décrite dans `docs/pca-pra-sauvegarde-restauration.md`. Les sauvegardes sont horodatées, vérifiées par SHA-256 et restaurées avec `pg_restore`. Elles ne doivent jamais être ajoutées à Git.
+
+### Étape 9 — Démarrer et contrôler la réplication
+
+```bash
+docker compose -f docker-compose.replication.yml up -d
+chmod +x scripts/check_replication.sh
+./scripts/check_replication.sh
+```
+
+La procédure est détaillée dans `docs/pca-pra-replication.md`. Le réplica est initialisé avec `pg_basebackup`, puis reçoit les WAL en streaming. Le script de contrôle vérifie `pg_stat_replication`, `pg_is_in_recovery()` et le retard de replay. Cette configuration est isolée du Compose de développement et doit être testée sur une machine disposant de Docker.
+
+### Étape 10 — Exécuter les contrôles
 
 ```bash
 docker exec -i sodistri_primary psql -U admin -d sodistri \
@@ -215,12 +257,12 @@ Les travaux prévus conformément au sujet d’évaluation sont :
 1. compléter le MCD, le MLD et le dictionnaire de données ;
 2. ajouter au moins 15 requêtes métier avancées documentées — réalisé dans `sql/03_requetes_metier.sql` ;
 3. démontrer des transactions, des `COMMIT`/`ROLLBACK` et un scénario de concurrence — réalisé dans `sql/04_transactions.sql` ;
-4. ajouter des index et comparer les plans `EXPLAIN ANALYZE` avant/après optimisation ;
-5. expérimenter le partitionnement des ventes par agence ;
-6. mettre en place deux instances PostgreSQL avec réplication primaire/réplica ;
-7. définir et tester les sauvegardes complètes, incrémentales ou différentielles et l’archivage WAL ;
+4. ajouter des index et comparer les plans `EXPLAIN ANALYZE` avant/après optimisation — script initial dans `sql/05_optimisation.sql` ;
+5. expérimenter le partitionnement des ventes par agence — script livré dans `sql/06_partitionnement.sql` ;
+6. mettre en place deux instances PostgreSQL avec réplication primaire/réplica — configuration Docker et contrôle livrés ; test réel et bascule à valider ;
+7. définir et tester les sauvegardes complètes, incrémentales ou différentielles et l’archivage WAL — sauvegarde logique complète livrée ; réplication/WAL à compléter ;
 8. simuler un arrêt brutal, une perte de disque et une suppression accidentelle ;
-9. tester une restauration classique et une restauration à un instant donné ;
+9. tester une restauration classique et une restauration à un instant donné — restauration logique et contrôles livrés ; PITR à compléter ;
 10. documenter la resynchronisation d’une agence déconnectée et la résolution des conflits ;
 11. créer des profils PostgreSQL avec des droits distincts ;
 12. rédiger le PCA/PRA, le rapport final et le support de soutenance.
