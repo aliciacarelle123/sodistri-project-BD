@@ -1,0 +1,8 @@
+# Sauvegardes PostgreSQL et preuves locales de restauration
+backups/
+*.dump
+*.sql.gz
+*-verification.log
+optimisation.log
+partitionnement.log
+restauration-verification.log
