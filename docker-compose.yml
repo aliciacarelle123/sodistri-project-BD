@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   pg-primary:
     image: postgres:16
@@ -16,7 +14,12 @@ services:
       - pg_primary_data:/var/lib/postgresql/data
       - ./wal_archive:/var/lib/postgresql/wal_archive
       - ./backups:/var/lib/postgresql/backups
-      - ./sql:/docker-entrypoint-initdb.d
+      - ./docker/initdb/00_hba.sh:/docker-entrypoint-initdb.d/00_hba.sh
+      - ./sql/01_tables.sql:/docker-entrypoint-initdb.d/01_tables.sql
+      - ./sql/02_donnees.sql:/docker-entrypoint-initdb.d/02_donnees.sql
+      - ./sql/08_integrite_metier.sql:/docker-entrypoint-initdb.d/08_integrite_metier.sql
+      - ./sql/10_roles.sql:/docker-entrypoint-initdb.d/10_roles.sql
+      - ./sql/11_vues.sql:/docker-entrypoint-initdb.d/11_vues.sql
     command: >
       postgres
       -c wal_level=replica
@@ -69,10 +72,9 @@ services:
       POSTGRES_DB: sodistri_kribi_local
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-Sodistri2026!}
-    ports:
-      - "5434:5432"
     volumes:
       - pg_agence_data:/var/lib/postgresql/data
+      - ./sql/01_tables.sql:/docker-entrypoint-initdb.d/01_tables.sql
     networks:
       - sodistri_net
 

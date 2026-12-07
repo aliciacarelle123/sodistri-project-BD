@@ -8,3 +8,4 @@ pitr-restore/
 optimisation.log
 partitionnement.log
 restauration-verification.log
+wal_archive/

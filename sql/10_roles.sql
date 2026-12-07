@@ -100,3 +100,59 @@ CREATE POLICY pol_vente_gerant_dla ON vente
     FOR ALL TO user_gerant_dla
     USING (agence_id = 1)
     WITH CHECK (agence_id = 1);
+-- ============================================================================
+-- Correctif C3 : RLS cohérente pour admin, direction et agence via paramètre de session
+-- Usage côté session agence : SET sodistri.agence_id = '1';
+-- ============================================================================
+ALTER TABLE vente ENABLE ROW LEVEL SECURITY;
+ALTER TABLE paiement ENABLE ROW LEVEL SECURITY;
+ALTER TABLE stock_agence ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS pol_vente_direction ON vente;
+DROP POLICY IF EXISTS pol_vente_gerant_dla ON vente;
+DROP POLICY IF EXISTS pol_vente_acces ON vente;
+CREATE POLICY pol_vente_acces ON vente
+    FOR ALL
+    USING (
+        pg_has_role(current_user, 'sodistri_admin', 'member')
+        OR pg_has_role(current_user, 'sodistri_direction', 'member')
+        OR (
+            pg_has_role(current_user, 'sodistri_agence', 'member')
+            AND agence_id = NULLIF(current_setting('sodistri.agence_id', true), '')::INT
+        )
+    )
+    WITH CHECK (
+        pg_has_role(current_user, 'sodistri_admin', 'member')
+        OR (
+            pg_has_role(current_user, 'sodistri_agence', 'member')
+            AND agence_id = NULLIF(current_setting('sodistri.agence_id', true), '')::INT
+        )
+    );
+
+DROP POLICY IF EXISTS pol_paiement_acces ON paiement;
+CREATE POLICY pol_paiement_acces ON paiement
+    FOR ALL
+    USING (
+        pg_has_role(current_user, 'sodistri_admin', 'member')
+        OR pg_has_role(current_user, 'sodistri_direction', 'member')
+        OR (
+            pg_has_role(current_user, 'sodistri_agence', 'member')
+            AND EXISTS (
+                SELECT 1 FROM vente v
+                WHERE v.vente_id = paiement.vente_id
+                  AND v.agence_id = NULLIF(current_setting('sodistri.agence_id', true), '')::INT
+            )
+        )
+    );
+
+DROP POLICY IF EXISTS pol_stock_agence_acces ON stock_agence;
+CREATE POLICY pol_stock_agence_acces ON stock_agence
+    FOR ALL
+    USING (
+        pg_has_role(current_user, 'sodistri_admin', 'member')
+        OR pg_has_role(current_user, 'sodistri_direction', 'member')
+        OR (
+            pg_has_role(current_user, 'sodistri_agence', 'member')
+            AND agence_id = NULLIF(current_setting('sodistri.agence_id', true), '')::INT
+        )
+    );
