@@ -1,9 +1,9 @@
 -- ============================================================================
--- 11_vues.sql : Vues métiers consolidées (Siège) et vues restreintes (Agences)
+-- 11_vues.sql : Vues métiers consolidées (Siège) et alertes de stock
 -- ============================================================================
 
 CREATE OR REPLACE VIEW v_ca_mensuel_agence AS
-SELECT 
+SELECT
     a.agence_id,
     a.nom AS nom_agence,
     a.ville,
@@ -16,28 +16,27 @@ LEFT JOIN vente v ON v.agence_id = a.agence_id
 GROUP BY a.agence_id, a.nom, a.ville, DATE_TRUNC('month', v.date_vente);
 
 CREATE OR REPLACE VIEW v_alertes_stock_critique AS
-SELECT 
+SELECT
     a.agence_id,
     a.nom AS agence,
     p.produit_id,
-    p.reference,
-    p.designation,
-    s.quantite_dispo,
-    p.seuil_alerte,
-    (p.seuil_alerte - s.quantite_dispo) AS quantite_a_commander
+    p.libelle AS produit,
+    s.quantite AS quantite_dispo,
+    s.seuil_alerte,
+    GREATEST(s.seuil_alerte - s.quantite, 0) AS quantite_a_commander
 FROM stock_agence s
 JOIN agence a ON a.agence_id = s.agence_id
 JOIN produit p ON p.produit_id = s.produit_id
-WHERE s.quantite_dispo <= p.seuil_alerte;
+WHERE s.quantite <= s.seuil_alerte;
 
-CREATE OR REPLACE VIEW v_risque_credit_clients AS
-SELECT 
+CREATE OR REPLACE VIEW v_activite_clients_agence AS
+SELECT
     c.client_id,
     c.nom AS client,
-    a.nom AS agence_rattachement,
-    c.plafond_credit,
-    c.encours_actuel,
-    ROUND((c.encours_actuel / NULLIF(c.plafond_credit, 0)) * 100, 2) AS taux_utilisation_pct
+    a.nom AS agence_creation,
+    COUNT(v.vente_id) AS nb_commandes,
+    COALESCE(SUM(v.montant_total), 0) AS total_achats
 FROM client c
-JOIN agence a ON a.agence_id = c.agence_rattachement_id
-WHERE c.plafond_credit > 0;
+LEFT JOIN agence a ON a.agence_id = c.agence_creation_id
+LEFT JOIN vente v ON v.client_id = c.client_id
+GROUP BY c.client_id, c.nom, a.nom;

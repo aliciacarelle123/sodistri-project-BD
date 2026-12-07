@@ -72,7 +72,7 @@ WHERE table_concernee = 'client'
 -- Dans une vraie application, cette décision pourrait être manuelle.
 UPDATE client c
 SET nom = s.nom,
-    telephone = s.telephone,
+    telephone = s.telephone_initial,
     ville = s.ville_initiale,
     updated_at = now()
 FROM tmp_version_siege s
