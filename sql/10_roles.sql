@@ -28,7 +28,7 @@ END;
 $$;
 
 -- CONNECT permet d'ouvrir une session sur la base.
-GRANT CONNECT ON DATABASE sodistri TO sodistri_lecture, sodistri_agence,
+GRANT CONNECT ON DATABASE sodistri_db TO sodistri_lecture, sodistri_agence,
     sodistri_direction, sodistri_admin;
 GRANT USAGE ON SCHEMA public TO sodistri_lecture, sodistri_agence,
     sodistri_direction, sodistri_admin;

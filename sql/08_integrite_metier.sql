@@ -257,73 +257,22 @@ WHERE proname IN (
 );
 
 -- ============================================================================
--- Complément B6 : Décrémentation automatique du stock et audit à chaque vente
+-- Complement B6 : decrementation automatique du stock a chaque ligne de vente
+-- Une seule fonction : elle appelle enregistrer_mouvement_stock(), qui met a
+-- jour stock_agence ET ecrit mouvement_stock, en refusant un stock negatif.
+-- Interrupteur : SET sodistri.skip_stock_trigger = 'on' (chargement de donnees).
 -- ============================================================================
 CREATE OR REPLACE FUNCTION fn_maj_stock_apres_vente()
 RETURNS TRIGGER AS $$
-DECLARE
-    v_agence_id INT;
-BEGIN
-    SELECT agence_id INTO v_agence_id
-    FROM vente
-    WHERE vente_id = NEW.vente_id;
-
-    UPDATE stock_agence
-    SET quantite_dispo = quantite_dispo - NEW.quantite,
-        date_maj = NOW()
-    WHERE agence_id = v_agence_id AND produit_id = NEW.produit_id;
-
-    INSERT INTO mouvement_stock (agence_id, produit_id, type_mouvement, quantite, date_mouvement, reference_doc)
-    VALUES (v_agence_id, NEW.produit_id, 'VENTE', -NEW.quantite, NOW(), NEW.vente_id::TEXT);
-
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-DROP TRIGGER IF EXISTS trg_ligne_vente_stock ON ligne_vente;
-CREATE TRIGGER trg_ligne_vente_stock
-AFTER INSERT ON ligne_vente
-FOR EACH ROW
-EXECUTE FUNCTION fn_maj_stock_apres_vente();
-
--- ============================================================================
--- Correctif C1 : Mise à jour stock et mouvement lors d'une insertion ligne_vente
--- Colonnes réelles : stock_agence(quantite, updated_at),
--- mouvement_stock(type, quantite, reference_type, reference_id)
--- ============================================================================
-CREATE OR REPLACE FUNCTION fn_maj_stock_apres_vente()
-RETURNS TRIGGER AS $$
-DECLARE
-    v_agence_id INT;
 BEGIN
     IF COALESCE(current_setting('sodistri.skip_stock_trigger', true), 'off') = 'on' THEN
         RETURN NEW;
     END IF;
 
-    SELECT agence_id INTO v_agence_id
-    FROM vente
-    WHERE vente_id = NEW.vente_id;
-
-    UPDATE stock_agence
-    SET quantite = quantite - NEW.quantite,
-        updated_at = NOW()
-    WHERE agence_id = v_agence_id AND produit_id = NEW.produit_id;
-
-IF COALESCE(current_setting('sodistri.skip_stock_trigger', true), 'off') = 'on' THEN
-        RETURN NEW;
-    END IF;
-
-    SELECT agence_id INTO v_agence_id
-    FROM vente
-    WHERE vente_id = NEW.vente_id;
-
-    UPDATE stock_agence
-    SET quantite = quantite - NEW.quantite,
-        updated_at = NOW()
-    WHERE agence_id = v_agence_id AND produit_id = NEW.produit_id;
-
-    INSERT INTO mouvement_stock (agence_id, produit_id, type, quantite, reference_type, reference_id)
-    VALUES (v_agence_id, NEW.produit_id, 'sortie', NEW.quantite, 'vente', NEW.vente_id::TEXT);
+    PERFORM enregistrer_mouvement_stock(
+        NEW.agence_id, NEW.produit_id, 'sortie', NEW.quantite,
+        'vente', NEW.vente_id::TEXT
+    );
 
     RETURN NEW;
 END;
